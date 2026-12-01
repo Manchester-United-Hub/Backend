@@ -19,6 +19,20 @@ public interface MatchRepository extends JpaRepository<Match, Long> {
 
     List<Match> findAllByMatchIdIn(Set<Long> matchIds);
 
+    // 45·30·15분 전 대상은 가까운 경기 범위를 한 번 조회한 뒤 서비스에서 구분한다.
+    @Query("""
+            select m from Match m
+            where m.status = :status
+              and m.date >= :from
+              and m.date < :to
+            order by m.date asc
+            """)
+    List<Match> findPreMatchLineupTargets(
+            @Param("status") String status,
+            @Param("from") LocalDateTime from,
+            @Param("to") LocalDateTime to
+    );
+
     // 오래된 NS 데이터의 반복 API 호출만 막고 실제 진행 중인 경기는 시간과 관계없이 계속 갱신한다.
     @Query("""
             select m
