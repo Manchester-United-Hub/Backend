@@ -16,4 +16,10 @@ public class MatchLineupBackfillScheduler {
     public void backfillLineups() {
         matchLineupBackfillService.syncOldest(BATCH_SIZE);
     }
+
+    @Scheduled(cron = "0 * * * * *", zone = "Asia/Seoul")
+    public void syncPreMatchLineups() {
+        // 공개 시점에 맞춰 킥오프 45·30·15분 전 라인업을 확인한다.
+        matchLineupBackfillService.syncPreMatchLineups();
+    }
 }
