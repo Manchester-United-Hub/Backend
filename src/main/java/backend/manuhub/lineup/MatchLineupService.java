@@ -7,10 +7,17 @@ import backend.manuhub.external.lineup.LineupClient;
 import backend.manuhub.lineup.dto.MatchLineupResponse;
 import backend.manuhub.match.Match;
 import backend.manuhub.match.MatchRepository;
+import backend.manuhub.matchevent.MatchEvent;
+import backend.manuhub.matchevent.MatchEventRepository;
+import backend.manuhub.player.Player;
+import backend.manuhub.player.PlayerRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
+import java.util.Map;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -22,6 +29,8 @@ public class MatchLineupService {
     private final LineupClient lineupClient;
     private final MatchLineupRepository matchLineupRepository;
     private final LineupPlayerRepository lineupPlayerRepository;
+    private final MatchEventRepository matchEventRepository;
+    private final PlayerRepository playerRepository;
     private final LineupReferenceSyncService lineupReferenceSyncService;
     private final LineupReferenceQueryService lineupReferenceQueryService;
     private final MatchLineupPersistenceService matchLineupPersistenceService;
@@ -48,7 +57,20 @@ public class MatchLineupService {
         List<LineupPlayer> savedPlayers =
                 lineupPlayerRepository.findAllByLineupIdInOrderByLineupIdAscDisplayOrderAsc(lineupIds);
         LineupReferenceData references = lineupReferenceQueryService.load(savedLineups);
-        return MatchLineupMapper.toResponseFromEntities(match, savedLineups, savedPlayers, references);
+        Map<Long, Player> players = playerRepository.findAllById(savedPlayers.stream()
+                        .map(LineupPlayer::getPlayerId)
+                        .collect(Collectors.toSet()))
+                .stream()
+                .collect(Collectors.toMap(Player::getPlayerId, Function.identity()));
+        List<MatchEvent> events = matchEventRepository
+                .findAllByMatch_MatchIdOrderByElapsedMinuteAscExtraMinuteAscIdAsc(matchId);
+
+        // 저장된 전체 이벤트를 조합해 라이브 경기의 최신 선수 기록을 반환한다.
+        return MatchLineupMapper.withPlayerRecords(
+                MatchLineupMapper.toResponseFromEntities(match, savedLineups, savedPlayers, references),
+                players,
+                events
+        );
     }
 
     /** 백필 성공 여부를 반환해 스케줄러가 실패 횟수와 다음 재시도 시각을 기록할 수 있게 한다. */
@@ -63,7 +85,6 @@ public class MatchLineupService {
         }
 
         List<LineupApiResponse.Response> lineups = lineupClient.getLineups(matchId);
-        lineupReferenceSyncService.syncApiReferences(lineups);
         LineupApiResponse.Response home = findTeamLineup(lineups, match.getHomeTeamId());
         LineupApiResponse.Response away = findTeamLineup(lineups, match.getAwayTeamId());
 
@@ -71,6 +92,8 @@ public class MatchLineupService {
             return false;
         }
 
+        // 양 팀 라인업이 모두 공개된 경우에만 참조 정보와 이미지를 동기화한다.
+        lineupReferenceSyncService.syncApiReferences(List.of(home, away));
         matchLineupPersistenceService.replaceLineups(matchId, home, away);
         return true;
     }
