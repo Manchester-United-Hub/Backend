@@ -6,6 +6,11 @@ import backend.manuhub.external.lineup.LineupClient;
 import backend.manuhub.lineup.dto.MatchLineupResponse;
 import backend.manuhub.match.Match;
 import backend.manuhub.match.MatchRepository;
+import backend.manuhub.matchevent.MatchEvent;
+import backend.manuhub.matchevent.MatchEventRepository;
+import backend.manuhub.matchevent.MatchEventType;
+import backend.manuhub.player.Player;
+import backend.manuhub.player.PlayerRepository;
 import backend.manuhub.team.Team;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
@@ -20,9 +25,10 @@ import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
-import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.Mockito.never;
 
 @SpringBootTest
@@ -52,6 +58,12 @@ class MatchLineupServiceTest {
 
     @MockitoBean
     private LineupReferenceQueryService lineupReferenceQueryService;
+
+    @MockitoBean
+    private MatchEventRepository matchEventRepository;
+
+    @MockitoBean
+    private PlayerRepository playerRepository;
 
     @AfterEach
     void clear() {
@@ -94,6 +106,53 @@ class MatchLineupServiceTest {
         then(lineupClient).shouldHaveNoInteractions();
         then(lineupReferenceSyncService).shouldHaveNoInteractions();
         then(lineupReferenceQueryService).shouldHaveNoInteractions();
+        then(matchEventRepository).shouldHaveNoInteractions();
+        then(playerRepository).shouldHaveNoInteractions();
+    }
+
+    @Test
+    @DisplayName("라인업 선수에게 사진과 골·도움·카드·교체 기록을 포함한다")
+    void includesPlayerRecords() {
+        Match match = matchRepository.save(createMatch());
+        List<MatchLineup> lineups = saveLineups();
+        saveLineupPlayers(lineups);
+        given(lineupReferenceQueryService.load(anyList())).willReturn(createReferences());
+        given(playerRepository.findAllById(any())).willReturn(List.of(
+                Player.create(1L, "Home Starter", null, null, null, null, "player-photo")
+        ));
+        given(matchEventRepository.findAllByMatch_MatchIdOrderByElapsedMinuteAscExtraMinuteAscIdAsc(MATCH_ID))
+                .willReturn(List.of(
+                        MatchEvent.create(match, 34, null, 33L, "Manchester United",
+                                1L, "Home Starter", 2L, "Home Substitute",
+                                MatchEventType.GOAL, "Normal Goal", null),
+                        MatchEvent.create(match, 50, null, 33L, "Manchester United",
+                                1L, "Home Starter", null, null,
+                                MatchEventType.CARD, "Yellow Card", null),
+                        MatchEvent.create(match, 60, null, 33L, "Manchester United",
+                                1L, "Home Starter", 2L, "Home Substitute",
+                                MatchEventType.SUBSTITUTION, "Substitution", null)
+                ));
+
+        MatchLineupResponse response = matchLineupService.getLineup(MATCH_ID);
+
+        MatchLineupResponse.PlayerResponse starter = response.home().startPlayers().getFirst();
+        MatchLineupResponse.PlayerResponse substitute = response.home().substitutes().getFirst();
+        assertThat(starter.photo()).isEqualTo("player-photo");
+        assertThat(starter.goals()).singleElement()
+                .extracting(MatchLineupResponse.GoalResponse::type)
+                .isEqualTo(MatchLineupResponse.GoalType.NORMAL);
+        assertThat(starter.cards()).singleElement()
+                .extracting(MatchLineupResponse.CardResponse::type)
+                .isEqualTo(MatchLineupResponse.CardType.YELLOW);
+        assertThat(starter.substitutions()).singleElement()
+                .extracting(MatchLineupResponse.SubstitutionResponse::direction)
+                .isEqualTo(MatchLineupResponse.SubstitutionDirection.OUT);
+        assertThat(substitute.assists()).singleElement()
+                .extracting(MatchLineupResponse.AssistResponse::scorerPlayerId)
+                .isEqualTo(1L);
+        assertThat(substitute.substitutions()).singleElement()
+                .extracting(MatchLineupResponse.SubstitutionResponse::direction)
+                .isEqualTo(MatchLineupResponse.SubstitutionDirection.IN);
     }
 
     @Test
@@ -127,7 +186,7 @@ class MatchLineupServiceTest {
         assertThat(lineupPlayerRepository.findAll()).isEmpty();
         assertThat(matchRepository.findById(MATCH_ID).orElseThrow().getLineupSyncStatus())
                 .isEqualTo("pending");
-        then(lineupReferenceSyncService).should().syncApiReferences(anyList());
+        then(lineupReferenceSyncService).shouldHaveNoInteractions();
     }
 
     private Match createMatch() {
