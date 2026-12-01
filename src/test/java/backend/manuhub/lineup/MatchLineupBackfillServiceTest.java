@@ -16,6 +16,8 @@ import java.time.ZoneId;
 import java.util.List;
 import java.util.Set;
 
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -74,11 +76,47 @@ class MatchLineupBackfillServiceTest {
         verify(statusService).recordFailure(1L);
     }
 
+    @Test
+    @DisplayName("킥오프 45·30·15분 전 경기의 라인업을 수집한다")
+    void syncsPreMatchLineups() {
+        Match before45 = createMatch(1L, NOW.plusMinutes(45), "NS");
+        Match before30 = createMatch(2L, NOW.plusMinutes(30), "NS");
+        Match before15 = createMatch(3L, NOW.plusMinutes(15), "NS");
+        Match other = createMatch(4L, NOW.plusMinutes(20), "NS");
+        when(matchRepository.findPreMatchLineupTargets("NS", NOW.plusMinutes(15), NOW.plusMinutes(46)))
+                .thenReturn(List.of(before45, before30, before15, other));
+
+        service.syncPreMatchLineups();
+
+        verify(matchLineupService).backfillLineup(1L);
+        verify(matchLineupService).backfillLineup(2L);
+        verify(matchLineupService).backfillLineup(3L);
+        verify(matchLineupService, never()).backfillLineup(4L);
+    }
+
+    @Test
+    @DisplayName("한 경기의 사전 수집이 실패해도 다음 경기를 계속 처리한다")
+    void continuesPreMatchSyncAfterFailure() {
+        Match first = createMatch(1L, NOW.plusMinutes(45), "NS");
+        Match second = createMatch(2L, NOW.plusMinutes(30), "NS");
+        when(matchRepository.findPreMatchLineupTargets("NS", NOW.plusMinutes(15), NOW.plusMinutes(46)))
+                .thenReturn(List.of(first, second));
+        doThrow(new RuntimeException("API error")).when(matchLineupService).backfillLineup(1L);
+
+        service.syncPreMatchLineups();
+
+        verify(matchLineupService).backfillLineup(2L);
+    }
+
     private Match createMatch(Long matchId) {
+        return createMatch(matchId, NOW.minusDays(1), "FT");
+    }
+
+    private Match createMatch(Long matchId, LocalDateTime date, String status) {
         return Match.create(
                 matchId,
-                NOW.minusDays(1),
-                "FT",
+                date,
+                status,
                 "Regular Season - 12",
                 "Old Trafford",
                 "Manchester",
