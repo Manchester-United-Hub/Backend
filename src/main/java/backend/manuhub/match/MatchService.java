@@ -2,8 +2,11 @@ package backend.manuhub.match;
 
 import backend.manuhub.exception.ErrorCode;
 import backend.manuhub.exception.ManuHubException;
+import backend.manuhub.lineup.MatchLineupService;
+import backend.manuhub.lineup.dto.MatchLineupResponse;
 import backend.manuhub.match.dto.MatchListResponse;
 import backend.manuhub.match.dto.MatchResponse;
+import backend.manuhub.matchevent.MatchEventService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -32,6 +35,8 @@ public class MatchService {
     private final Clock clock;
 
     private final MatchRepository matchRepository;
+    private final MatchLineupService matchLineupService;
+    private final MatchEventService matchEventService;
 
     @Transactional(readOnly = true)
     public MatchListResponse getMatches(Integer season) {
@@ -40,11 +45,15 @@ public class MatchService {
         return MatchListResponse.from(matches, LocalDateTime.now(KOREA_ZONE));
     }
 
-    @Transactional(readOnly = true)
+    // 종료 경기의 누락 이벤트를 저장한 뒤 라인업을 조합하므로 조회 전체에 트랜잭션을 열지 않는다.
     public MatchResponse getMatch(Long matchId) {
-        return matchRepository.findById(matchId)
-                .map(MatchResponse::from)
+        Match match = matchRepository.findById(matchId)
                 .orElseThrow(() -> new ManuHubException(ErrorCode.NOT_FOUND_ERROR));
+        // 종료·이벤트 누락 여부는 이벤트 조회 서비스에서 판단한다.
+        matchEventService.getMatchEvents(matchId);
+        // 단건 상세에서만 저장된 라인업을 함께 반환한다.
+        MatchLineupResponse lineup = matchLineupService.getLineup(matchId);
+        return MatchResponse.from(match, lineup);
     }
 
     @Transactional(readOnly = true)

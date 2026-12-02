@@ -2,8 +2,11 @@ package backend.manuhub.match;
 
 import backend.manuhub.exception.ErrorCode;
 import backend.manuhub.exception.ManuHubException;
+import backend.manuhub.lineup.MatchLineupService;
+import backend.manuhub.lineup.dto.MatchLineupResponse;
 import backend.manuhub.match.dto.MatchListResponse;
 import backend.manuhub.match.dto.MatchResponse;
+import backend.manuhub.matchevent.MatchEventService;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -20,6 +23,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -29,6 +33,10 @@ class MatchServiceTest {
 
     @Mock
     private MatchRepository matchRepository;
+    @Mock
+    private MatchLineupService matchLineupService;
+    @Mock
+    private MatchEventService matchEventService;
 
     @InjectMocks
     private MatchService matchService;
@@ -74,12 +82,33 @@ class MatchServiceTest {
     @DisplayName("경기 ID로 경기 상세를 조회한다")
     void getsMatchByMatchId() {
         Match match = createMatch(102L, LocalDateTime.of(2025, 9, 20, 23, 0), 3, 2);
+        MatchLineupResponse lineup = new MatchLineupResponse(
+                102L, MatchLineupResponse.LineupStatus.NOT_AVAILABLE, null, null);
         when(matchRepository.findById(102L)).thenReturn(Optional.of(match));
+        when(matchLineupService.getLineup(102L)).thenReturn(lineup);
 
         MatchResponse result = matchService.getMatch(102L);
 
         assertMatchResponse(result, match);
+        assertEquals(lineup, result.lineup());
         verify(matchRepository).findById(102L);
+        verify(matchLineupService).getLineup(102L);
+        var order = inOrder(matchEventService, matchLineupService);
+        order.verify(matchEventService).getMatchEvents(102L);
+        order.verify(matchLineupService).getLineup(102L);
+    }
+
+    @Test
+    @DisplayName("진행 중 경기 상세도 이벤트 조회 후 저장된 라인업을 조회한다")
+    void getsLiveMatchEventsBeforeLineup() {
+        Match match = createMatch(103L, LocalDateTime.of(2026, 12, 1, 23, 0), null, null, "2H");
+        when(matchRepository.findById(103L)).thenReturn(Optional.of(match));
+
+        matchService.getMatch(103L);
+
+        var order = inOrder(matchEventService, matchLineupService);
+        order.verify(matchEventService).getMatchEvents(103L);
+        order.verify(matchLineupService).getLineup(103L);
     }
 
     @Test
@@ -97,10 +126,14 @@ class MatchServiceTest {
     }
 
     private Match createMatch(Long matchId, LocalDateTime date, Integer homeScore, Integer awayScore) {
+        return createMatch(matchId, date, homeScore, awayScore, "FT");
+    }
+
+    private Match createMatch(Long matchId, LocalDateTime date, Integer homeScore, Integer awayScore, String status) {
         return Match.create(
                 matchId,
                 date,
-                "FT",
+                status,
                 "Regular Season - 1",
                 "Old Trafford",
                 "Manchester",

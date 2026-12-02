@@ -74,7 +74,8 @@ public interface MatchAPI {
 
     @Operation(
             summary = "경기 일정 단건 조회 API",
-            description = "matchId로 경기 일정을 조회합니다.",
+            description = "matchId로 경기 일정과 선수별 골·도움·카드·교체 기록이 포함된 라인업을 조회합니다. "
+                    + "라인업이 없으면 lineupStatus는 NOT_AVAILABLE입니다.",
             responses = {
                     @ApiResponse(
                             responseCode = "200",
