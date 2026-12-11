@@ -97,11 +97,18 @@ public class Match {
     @Column(name = "lineup_sync_next_retry_at")
     private LocalDateTime lineupSyncNextRetryAt;
 
+    // 경기 진행 시간(분)
+    @Column(name = "elapsed")
+    private Integer elapsed;
+    // 추가 시간(분)
+    @Column(name = "extra")
+    private Integer extra;
+
     public static Match create(Long matchId, LocalDateTime date, String status, String round,
                                String venueName, String venueCity,
                                Long homeTeamId, String homeTeamName, String homeTeamLogo, Boolean homeTeamWinner,
                                Long awayTeamId, String awayTeamName, String awayTeamLogo, Boolean awayTeamWinner,
-                               Integer homeScore, Integer awayScore) {
+                               Integer homeScore, Integer awayScore, Integer elapsed, Integer extra) {
         return Match.builder()
                 .matchId(matchId)
                 .date(date)
@@ -119,6 +126,8 @@ public class Match {
                 .awayTeamWinner(awayTeamWinner)
                 .homeScore(homeScore)
                 .awayScore(awayScore)
+                .elapsed(elapsed)
+                .extra(extra)
                 .build();
     }
 
@@ -127,7 +136,7 @@ public class Match {
                   String venueName, String venueCity,
                   Long homeTeamId, String homeTeamName, String homeTeamLogo, Boolean homeTeamWinner,
                   Long awayTeamId, String awayTeamName, String awayTeamLogo, Boolean awayTeamWinner,
-                  Integer homeScore, Integer awayScore) {
+                  Integer homeScore, Integer awayScore, Integer elapsed, Integer extra) {
         this.matchId = matchId;
         this.date = date;
         this.status = status;
@@ -144,6 +153,8 @@ public class Match {
         this.awayTeamWinner = awayTeamWinner;
         this.homeScore = homeScore;
         this.awayScore = awayScore;
+        this.elapsed = elapsed;
+        this.extra = extra;
     }
 
     void updateFrom(Match latestMatch) {
@@ -162,6 +173,8 @@ public class Match {
         this.awayTeamWinner = latestMatch.awayTeamWinner;
         this.homeScore = latestMatch.homeScore;
         this.awayScore = latestMatch.awayScore;
+        this.elapsed = latestMatch.elapsed;
+        this.extra = latestMatch.extra;
     }
 
     public void completeLineupSync() {
