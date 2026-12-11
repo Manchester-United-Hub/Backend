@@ -30,6 +30,12 @@ public class MatchSseRegistry {
         });
     }
 
+    /** 해당 경기에 연결된 emitter 목록의 복사본. 전송 중에 연결이 끊겨도 순회가 안전하다. */
+    public List<SseEmitter> getEmitters(Long matchId) {
+        List<SseEmitter> list = emitters.get(matchId);
+        return list == null ? List.of() : List.copyOf(list);
+    }
+
     /** 현재 연결 수. 확인과 테스트용. */
     public int getConnectionCount(Long matchId) {
         List<SseEmitter> list = emitters.get(matchId);
