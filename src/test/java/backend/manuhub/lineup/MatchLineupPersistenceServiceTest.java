@@ -99,7 +99,9 @@ class MatchLineupPersistenceServiceTest {
                 "away-logo",
                 null,
                 2,
-                1
+                1,
+                null,
+                null
         );
     }
 

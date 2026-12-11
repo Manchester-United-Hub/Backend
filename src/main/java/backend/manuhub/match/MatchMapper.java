@@ -50,7 +50,9 @@ public class MatchMapper {
                 awayTeam.logo(),
                 awayTeam.winner(),
                 goals.home(),
-                goals.away()
+                goals.away(),
+                fixture.status().elapsed(),
+                fixture.status().extra()
         );
     }
 }

@@ -1,12 +1,16 @@
 package backend.manuhub.match;
 
 import backend.manuhub.common.util.SeasonProvider;
+import backend.manuhub.match.dto.MatchInfo;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
+import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
 
 import java.time.Clock;
 import java.time.LocalDateTime;
@@ -14,22 +18,18 @@ import java.time.ZoneId;
 import java.util.List;
 import java.util.Set;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.mockito.ArgumentMatchers.anyLong;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
 class MatchSchedulerTest {
 
-    private static final ZoneId KOREA_ZONE = ZoneId.of("Asia/Seoul");
-    private static final LocalDateTime NOW = LocalDateTime.of(2026, 8, 26, 21, 0);
-    private static final Set<String> ACTIVE_STATUSES = Set.of(
-            "1H", "HT", "2H", "ET", "BT", "P", "SUSP", "INT", "LIVE"
-    );
+    private static final LocalDateTime KICKOFF = LocalDateTime.of(2026, 8, 26, 20, 0);
 
     @Mock
-    private MatchRepository matchRepository;
+    private MatchService matchService;
 
     @Mock
     private MatchInitializeService matchInitializeService;
@@ -37,13 +37,11 @@ class MatchSchedulerTest {
     @Mock
     private SeasonProvider seasonProvider;
 
-    private MatchScheduler matchScheduler;
+    @Mock
+    private ApplicationEventPublisher eventPublisher;
 
-    @BeforeEach
-    void setUp() {
-        Clock clock = Clock.fixed(NOW.atZone(KOREA_ZONE).toInstant(), KOREA_ZONE);
-        matchScheduler = new MatchScheduler(matchRepository, matchInitializeService, seasonProvider, clock);
-    }
+    @InjectMocks
+    private MatchScheduler matchScheduler;
 
     @Test
     @DisplayName("6시간마다 현재 시즌 전체 경기 일정을 upsert한다")
@@ -56,38 +54,46 @@ class MatchSchedulerTest {
     }
 
     @Test
-    @DisplayName("경기 시작 10분 전이거나 진행 중인 경기를 갱신한다")
-    void updatesMatchesWhenMatchExistsInUpdateWindow() {
-        Match notStartedMatch = match(100L, NOW.plusMinutes(10), "NS");
-        Match liveMatch = match(101L, NOW.minusHours(1), "2H");
-        when(matchRepository.findAllToUpdateBeforeAndDuringMatch(
-                "NS", NOW.minusDays(1), NOW.plusMinutes(10), ACTIVE_STATUSES))
-                .thenReturn(List.of(notStartedMatch, liveMatch));
+    @DisplayName("라이브 경기가 있으면 갱신한 뒤 최신 경기 정보를 이벤트로 발행한다")
+    void updatesLiveMatchAndPublishesInfo() {
+        Match liveMatch = match(100L, "2H");
+        when(matchService.findLiveMatches()).thenReturn(List.of(liveMatch));
+        when(matchService.getMatchInfo(100L)).thenReturn(MatchInfo.from(liveMatch));
 
         matchScheduler.updateMatchesDuringMatchWindow();
 
         verify(matchInitializeService).updateMatch(100L);
-        verify(matchInitializeService).updateMatch(101L);
-        verify(matchInitializeService, never()).saveMatches(39L, 2026, 33L);
+        ArgumentCaptor<LiveMatchInfoChanged> captor = ArgumentCaptor.forClass(LiveMatchInfoChanged.class);
+        verify(eventPublisher).publishEvent(captor.capture());
+        assertThat(captor.getValue().info().matchId()).isEqualTo(100L);
     }
 
     @Test
-    @DisplayName("갱신 대상 상태의 경기가 없으면 외부 API를 호출하지 않는다")
-    void skipsUpdateWhenNoMatchExistsInUpdateWindow() {
-        when(matchRepository.findAllToUpdateBeforeAndDuringMatch(
-                "NS", NOW.minusDays(1), NOW.plusMinutes(10), ACTIVE_STATUSES))
-                .thenReturn(List.of());
+    @DisplayName("라이브 경기가 없으면 외부 API 호출도 이벤트 발행도 하지 않는다")
+    void skipsWhenNoLiveMatch() {
+        when(matchService.findLiveMatches()).thenReturn(List.of());
 
         matchScheduler.updateMatchesDuringMatchWindow();
 
-        verify(matchInitializeService, never()).updateMatch(anyLong());
-        verify(seasonProvider, never()).getCurrentSeason();
+        verifyNoInteractions(matchInitializeService, eventPublisher);
     }
 
-    private Match match(Long matchId, LocalDateTime date, String status) {
+    @Test
+    @DisplayName("갱신에 실패하면 이벤트를 발행하지 않고 예외도 밖으로 던지지 않는다")
+    void doesNotPublishWhenUpdateFails() {
+        Match liveMatch = match(100L, "2H");
+        when(matchService.findLiveMatches()).thenReturn(List.of(liveMatch));
+        doThrow(new RuntimeException("api error")).when(matchInitializeService).updateMatch(100L);
+
+        assertDoesNotThrow(() -> matchScheduler.updateMatchesDuringMatchWindow());
+
+        verify(eventPublisher, never()).publishEvent(any(Object.class));
+    }
+
+    private Match match(Long matchId, String status) {
         return Match.create(
                 matchId,
-                date,
+                KICKOFF,
                 status,
                 "Regular Season - 1",
                 "Old Trafford",
@@ -99,6 +105,8 @@ class MatchSchedulerTest {
                 40L,
                 "Liverpool",
                 "away-logo",
+                null,
+                null,
                 null,
                 null,
                 null

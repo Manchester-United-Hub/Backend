@@ -70,6 +70,8 @@ class MatchListResponseTest {
                 "away-logo",
                 null,
                 null,
+                null,
+                null,
                 null
         );
     }

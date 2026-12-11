@@ -2,30 +2,38 @@ package backend.manuhub.match;
 
 import backend.manuhub.exception.ErrorCode;
 import backend.manuhub.exception.ManuHubException;
+import backend.manuhub.exception.MatchNotFoundException;
 import backend.manuhub.lineup.MatchLineupService;
 import backend.manuhub.lineup.dto.MatchLineupResponse;
+import backend.manuhub.match.dto.MatchInfo;
 import backend.manuhub.match.dto.MatchListResponse;
 import backend.manuhub.match.dto.MatchResponse;
 import backend.manuhub.matchevent.MatchEventService;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
+import org.mockito.Captor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.context.ActiveProfiles;
 
+import java.time.Clock;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.inOrder;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
 @ActiveProfiles("test")
@@ -40,6 +48,15 @@ class MatchServiceTest {
 
     @InjectMocks
     private MatchService matchService;
+
+    @Mock
+    private Clock clock;
+
+    @Captor
+    private ArgumentCaptor<Collection<String>> statusesCaptor;
+
+    private static final LocalDateTime NOW = LocalDateTime.of(2026, 12, 1, 20, 0);
+    private static final ZoneId KOREA_ZONE = ZoneId.of("Asia/Seoul");
 
     @Test
     @DisplayName("시즌이 없으면 전체 경기를 날짜 오름차순으로 조회한다")
@@ -125,6 +142,63 @@ class MatchServiceTest {
         verify(matchRepository).findById(999L);
     }
 
+    @Test
+    @DisplayName("현재 경기 ID는 킥오프 3시간 전 이후의 진행 중·예정 상태 경기를 기준으로 조회한다")
+    void findsCurrentMatchId() {
+        given(clock.instant()).willReturn(NOW.atZone(KOREA_ZONE).toInstant());
+        Match match = createMatch(104L, NOW.minusHours(1), null, null, "2H");
+        given(matchRepository.findCurrentMatch(any(), eq(NOW.minusHours(3)))).willReturn(Optional.of(match));
+
+        Optional<Long> result = matchService.findCurrentMatchId();
+
+        assertThat(result).contains(104L);
+        verify(matchRepository).findCurrentMatch(statusesCaptor.capture(), eq(NOW.minusHours(3)));
+        assertThat(statusesCaptor.getValue()).contains("NS", "2H").doesNotContain("FT", "PST", "CANC");
+    }
+
+    @Test
+    @DisplayName("현재 경기가 없으면 빈 Optional을 반환한다")
+    void returnsEmptyWhenNoCurrentMatch() {
+        given(clock.instant()).willReturn(NOW.atZone(KOREA_ZONE).toInstant());
+        given(matchRepository.findCurrentMatch(any(), any())).willReturn(Optional.empty());
+
+        assertThat(matchService.findCurrentMatchId()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("경기 정보는 이벤트·라인업 조회 없이 진행 시간과 함께 반환한다")
+    void getsMatchInfoWithoutEventsAndLineup() {
+        Match match = Match.create(
+                105L, NOW.minusHours(1), "2H", "Regular Season - 1",
+                "Old Trafford", "Manchester",
+                33L, "Manchester United", "home-logo", null,
+                40L, "Liverpool", "away-logo", null,
+                1, 0, 67, null
+        );
+        given(matchRepository.findById(105L)).willReturn(Optional.of(match));
+
+        MatchInfo result = matchService.getMatchInfo(105L);
+
+        assertEquals(105L, result.matchId());
+        assertEquals("2H", result.status());
+        assertEquals(67, result.elapsed());
+        assertNull(result.extra());
+        verifyNoInteractions(matchEventService, matchLineupService);
+    }
+
+    @Test
+    @DisplayName("경기 정보 조회 시 경기가 없으면 MatchNotFoundException이 발생한다")
+    void throwsWhenMatchInfoNotFound() {
+        given(matchRepository.findById(999L)).willReturn(Optional.empty());
+
+        MatchNotFoundException exception = assertThrows(
+                MatchNotFoundException.class,
+                () -> matchService.getMatchInfo(999L)
+        );
+
+        assertEquals(ErrorCode.MATCH_NOT_FOUND_ERROR, exception.getErrorCode());
+    }
+
     private Match createMatch(Long matchId, LocalDateTime date, Integer homeScore, Integer awayScore) {
         return createMatch(matchId, date, homeScore, awayScore, "FT");
     }
@@ -146,7 +220,9 @@ class MatchServiceTest {
                 "away-logo",
                 false,
                 homeScore,
-                awayScore
+                awayScore,
+                null,
+                null
         );
     }
 

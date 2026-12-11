@@ -2,8 +2,10 @@ package backend.manuhub.match;
 
 import backend.manuhub.exception.ErrorCode;
 import backend.manuhub.exception.ManuHubException;
+import backend.manuhub.exception.MatchNotFoundException;
 import backend.manuhub.lineup.MatchLineupService;
 import backend.manuhub.lineup.dto.MatchLineupResponse;
+import backend.manuhub.match.dto.MatchInfo;
 import backend.manuhub.match.dto.MatchListResponse;
 import backend.manuhub.match.dto.MatchResponse;
 import backend.manuhub.matchevent.MatchEventService;
@@ -17,6 +19,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 
 @Service
@@ -54,6 +57,28 @@ public class MatchService {
         // 단건 상세에서만 저장된 라인업을 함께 반환한다.
         MatchLineupResponse lineup = matchLineupService.getLineup(matchId);
         return MatchResponse.from(match, lineup);
+    }
+
+    /** 라이브 페이지에 보내는 경기 정보(라인업 제외)를 조회한다. 이벤트·라인업 조회 없이 Match만 읽는다. */
+    public MatchInfo getMatchInfo(Long matchId) {
+        Match match = matchRepository.findById(matchId)
+                .orElseThrow(() -> new MatchNotFoundException(ErrorCode.MATCH_NOT_FOUND_ERROR));
+
+        return MatchInfo.from(match);
+    }
+
+    /**
+     * 라이브 페이지가 보여줄 경기 ID를 반환한다.
+     * 진행 중인 경기가 있으면 그 경기, 없으면 가장 가까운 예정 경기, 둘 다 없으면 empty.
+     */
+    @Transactional(readOnly = true)
+    public Optional<Long> findCurrentMatchId() {
+        // NS/진행 중 상태이면서 킥오프가 3시간 전 이후인 경기 중 가장 이른 경기를 고른다.
+        // 진행 중인 경기는 킥오프가 이미 지났으므로 예정 경기보다 앞서 정렬되어, 라이브가 있으면 라이브가 선택된다.
+        // 진행 중인 경기가 없으면 자연스럽게 가장 가까운 예정 경기가 선택된다.
+        LocalDateTime now = LocalDateTime.ofInstant(clock.instant(), KOREA_ZONE);
+        return matchRepository.findCurrentMatch(LIVE_TARGET_STATUSES, now.minusHours(LIVE_WINDOW_HOURS))
+                .map(Match::getMatchId);
     }
 
     @Transactional(readOnly = true)

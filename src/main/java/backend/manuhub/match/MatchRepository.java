@@ -8,6 +8,7 @@ import org.springframework.data.domain.Pageable;
 import java.time.LocalDateTime;
 import java.util.Collection;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 
 public interface MatchRepository extends JpaRepository<Match, Long> {
@@ -81,5 +82,20 @@ public interface MatchRepository extends JpaRepository<Match, Long> {
             @Param("statuses") Collection<String> statuses,
             @Param("kickoffFrom") LocalDateTime kickoffFrom,
             @Param("kickoffTo") LocalDateTime kickoffTo
+    );
+
+
+    // 킥오프가 from 이후이고 statuses에 속하는 경기 중 가장 이른 한 건
+    @Query("""
+        select m
+        from Match m
+        where m.status in :statuses
+          and m.date >= :from
+        order by m.date asc
+        limit 1
+        """)
+    Optional<Match> findCurrentMatch(
+            @Param("statuses") Collection<String> statuses,
+            @Param("from") LocalDateTime from
     );
 }
