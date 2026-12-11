@@ -89,7 +89,9 @@ class MatchInitializeServiceTest {
                 "away-logo",
                 false,
                 2,
-                1
+                1,
+                null,
+                null
         );
         when(matchClient.getMatches(LEAGUE, SEASON, TEAM_ID))
                 .thenReturn(List.of(existingResponse, newResponse));
@@ -132,7 +134,9 @@ class MatchInitializeServiceTest {
                 "away-logo",
                 false,
                 2,
-                1
+                1,
+                null,
+                null
         );
         when(matchClient.getMatches(LEAGUE, SEASON, TEAM_ID)).thenReturn(List.of(response));
         when(matchRepository.findAllByMatchIdIn(Set.of(100L))).thenReturn(List.of(existingMatch));
@@ -168,7 +172,9 @@ class MatchInitializeServiceTest {
                 "away-logo",
                 null,
                 0,
-                0
+                0,
+                null,
+                null
         );
         when(matchClient.getMatch(100L)).thenReturn(response);
         when(matchRepository.findAllByMatchIdIn(Set.of(100L))).thenReturn(List.of(existingMatch));

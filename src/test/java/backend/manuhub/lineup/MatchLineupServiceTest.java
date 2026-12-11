@@ -206,6 +206,8 @@ class MatchLineupServiceTest {
                 "away-logo",
                 null,
                 null,
+                null,
+                null,
                 null
         );
     }
