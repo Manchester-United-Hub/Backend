@@ -7,6 +7,7 @@ import java.util.List;
 public record PersistedLineupData(
         Match match,
         List<MatchLineup> lineups,
-        List<LineupPlayer> players
+        List<LineupPlayer> players,
+        boolean newlySaved
 ) {
 }
