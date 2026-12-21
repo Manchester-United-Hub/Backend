@@ -12,6 +12,7 @@ import backend.manuhub.matchevent.MatchEventRepository;
 import backend.manuhub.player.Player;
 import backend.manuhub.player.PlayerRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
@@ -35,6 +36,7 @@ public class MatchLineupService {
     private final LineupReferenceQueryService lineupReferenceQueryService;
     private final MatchLineupPersistenceService matchLineupPersistenceService;
     private final MatchLineupSyncStatusService matchLineupSyncStatusService;
+    private final ApplicationEventPublisher eventPublisher;
 
     /** 일반 조회는 저장된 라인업만 반환하며 외부 API 호출, 참조 동기화, DB 저장을 수행하지 않는다. */
     public MatchLineupResponse getLineup(Long matchId) {
@@ -94,7 +96,11 @@ public class MatchLineupService {
 
         // 양 팀 라인업이 모두 공개된 경우에만 참조 정보와 이미지를 동기화한다.
         lineupReferenceSyncService.syncApiReferences(List.of(home, away));
-        matchLineupPersistenceService.replaceLineups(matchId, home, away);
+        PersistedLineupData result = matchLineupPersistenceService.replaceLineups(matchId, home, away);
+        if (result.newlySaved()) {
+            // 저장이 끝난 뒤 연결된 구독자에게 첫 라인업을 알린다.
+            eventPublisher.publishEvent(new LineupAvailable(matchId));
+        }
         return true;
     }
 
@@ -114,4 +120,6 @@ public class MatchLineupService {
                 .orElse(null);
     }
 
+    public record LineupAvailable(Long matchId) {
+    }
 }
