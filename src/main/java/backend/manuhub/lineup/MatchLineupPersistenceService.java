@@ -43,7 +43,7 @@ public class MatchLineupPersistenceService {
         if (hasHomeAndAway(existingLineups)) {
             List<LineupPlayer> existingPlayers = loadPlayers(existingLineups);
             match.completeLineupSync();
-            return new PersistedLineupData(match, existingLineups, existingPlayers);
+            return new PersistedLineupData(match, existingLineups, existingPlayers, false);
         }
 
         removeIncompleteLineups(existingLineups);
@@ -56,7 +56,7 @@ public class MatchLineupPersistenceService {
         persistedPlayers.addAll(savePlayers(persistedLineups.get(1).getId(), away));
         match.completeLineupSync();
 
-        return new PersistedLineupData(match, persistedLineups, persistedPlayers);
+        return new PersistedLineupData(match, persistedLineups, persistedPlayers, true);
     }
 
     private boolean hasHomeAndAway(List<MatchLineup> lineups) {
