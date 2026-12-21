@@ -15,11 +15,13 @@ import lombok.AccessLevel;
 import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import org.hibernate.annotations.DynamicUpdate;
 
 import java.util.ArrayList;
 import java.util.List;
 
 @Entity
+@DynamicUpdate
 @Getter
 @Table(name = "coaches")
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
@@ -96,25 +98,21 @@ public class Coach extends BaseTimeEntity {
         this.careers = careers == null ? new ArrayList<>() : new ArrayList<>(careers);
     }
 
+    // 최신 감독 API 응답으로 프로필과 커리어를 교체한다.
     public void updateProfile(Coach coach) {
         this.teamId = coach.teamId;
-        this.name = currentOrNew(this.name, coach.name);
-        this.birthDate = currentOrNew(this.birthDate, coach.birthDate);
-        this.birthPlace = currentOrNew(this.birthPlace, coach.birthPlace);
-        this.appointmentDate = currentOrNew(this.appointmentDate, coach.appointmentDate);
-        this.contractEndDate = currentOrNew(this.contractEndDate, coach.contractEndDate);
-        this.nationality = currentOrNew(this.nationality, coach.nationality);
-
-        if (this.careers.isEmpty() && coach.careers != null && !coach.careers.isEmpty()) {
-            this.careers.addAll(coach.careers);
-        }
+        this.name = coach.name;
+        this.birthDate = coach.birthDate;
+        this.birthPlace = coach.birthPlace;
+        this.appointmentDate = coach.appointmentDate;
+        this.contractEndDate = coach.contractEndDate;
+        this.nationality = coach.nationality;
+        this.careers.clear();
+        this.careers.addAll(coach.careers);
     }
 
     public void updatePhoto(String photo) {
         this.photo = photo;
     }
 
-    private String currentOrNew(String currentValue, String newValue) {
-        return currentValue == null || currentValue.isBlank() ? newValue : currentValue;
-    }
 }
