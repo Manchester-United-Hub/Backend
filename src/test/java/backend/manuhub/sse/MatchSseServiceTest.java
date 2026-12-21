@@ -4,6 +4,7 @@ import backend.manuhub.match.MatchService;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InOrder;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -53,8 +54,10 @@ public class MatchSseServiceTest {
 
         assertThat(result).isPresent();
         verify(matchSseRegistry).register(eq(1L), eq(result.get()));
-        verify(snapshotService).getMatchInfo(1L);
-        verify(snapshotService).getMatchEvents(1L);
+        InOrder initialData = inOrder(snapshotService);
+        initialData.verify(snapshotService).getMatchInfo(1L);
+        initialData.verify(snapshotService).getMatchEvents(1L);
+        initialData.verify(snapshotService).getMatchLineup(1L);
     }
 
     @Test
