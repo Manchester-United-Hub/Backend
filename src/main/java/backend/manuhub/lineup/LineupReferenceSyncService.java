@@ -51,7 +51,7 @@ public class LineupReferenceSyncService {
                 .filter(response -> response.team() != null)
                 .forEach(response -> {
                     teamService.syncLineupTeam(response.team());
-                    syncCoach(response.team().id(), response.coach());
+                    syncCoach(response.coach());
                 });
 
         Set<Long> teamIds = responses.stream()
@@ -79,14 +79,15 @@ public class LineupReferenceSyncService {
                 .forEach(teamService::createTeam);
     }
 
-    private void syncCoach(Long teamId, LineupApiResponse.Coach lineupCoach) {
+    // 경기 라인업에 필요한 감독 정보를 저장하고 현재 소속은 감독 동기화에 맡긴다.
+    private void syncCoach(LineupApiResponse.Coach lineupCoach) {
         if (lineupCoach == null) {
             return;
         }
 
         Coach coach = coachRepository.findById(lineupCoach.id())
                 .orElseGet(() -> coachRepository.save(
-                        Coach.create(lineupCoach.id(), teamId, lineupCoach.name())
+                        Coach.create(lineupCoach.id(), null, lineupCoach.name())
                 ));
         coachImageService.uploadAndUpdate(new CoachImageTarget(
                 lineupCoach.id(),

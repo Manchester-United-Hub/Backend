@@ -18,6 +18,8 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.event.ApplicationEvents;
+import org.springframework.test.context.event.RecordApplicationEvents;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 import java.time.LocalDateTime;
@@ -33,6 +35,7 @@ import static org.mockito.Mockito.never;
 
 @SpringBootTest
 @ActiveProfiles("test")
+@RecordApplicationEvents
 @DisplayName("MatchLineupService 테스트")
 class MatchLineupServiceTest {
 
@@ -40,6 +43,9 @@ class MatchLineupServiceTest {
 
     @Autowired
     private MatchLineupService matchLineupService;
+
+    @Autowired
+    private ApplicationEvents applicationEvents;
 
     @Autowired
     private MatchRepository matchRepository;
@@ -156,14 +162,18 @@ class MatchLineupServiceTest {
     }
 
     @Test
-    @DisplayName("배치 백필은 팀과 코치 참조를 동기화하고 라인업을 저장한다")
-    void backfillsLineupWithoutReferenceSync() {
+    @DisplayName("양 팀 라인업을 처음 저장한 경우에만 공개 이벤트를 발행한다")
+    void publishesLineupAvailabilityOnlyOnFirstSave() {
         matchRepository.save(createMatch());
         given(lineupClient.getLineups(MATCH_ID)).willReturn(createLineups());
         given(lineupReferenceSyncService.syncApiReferences(anyList())).willReturn(createReferences());
+        given(lineupReferenceQueryService.load(anyList())).willReturn(createReferences());
 
         matchLineupService.backfillLineup(MATCH_ID);
+        matchLineupService.backfillLineup(MATCH_ID);
 
+        assertThat(applicationEvents.stream(MatchLineupService.LineupAvailable.class))
+                .containsExactly(new MatchLineupService.LineupAvailable(MATCH_ID));
         assertThat(matchLineupRepository.findAllByMatchId(MATCH_ID)).hasSize(2);
         assertThat(lineupPlayerRepository.findAll()).hasSize(4);
         assertThat(matchRepository.findById(MATCH_ID).orElseThrow().getLineupSyncStatus())

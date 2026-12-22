@@ -43,6 +43,7 @@ public class MatchSseService {
         // 4. 연결한 시점의 경기 데이터를 이 연결에만 전송
         sendTo(matchId, emitter, "match-info", () -> snapshotService.getMatchInfo(matchId));
         sendTo(matchId, emitter, "match-events", () -> snapshotService.getMatchEvents(matchId));
+        sendTo(matchId, emitter, "match-lineup", () -> snapshotService.getMatchLineup(matchId));
 
         return Optional.of(emitter);
     }

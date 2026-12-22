@@ -13,10 +13,15 @@ public class CoachPersistenceService {
 
     @Transactional
     public CoachSyncResult upsert(CoachResponse response) {
+        // 이전 감독의 프로필과 과거 라인업 참조를 남기고 현재 소속만 해제한다.
+        coachRepository.clearOtherCoachesFromTeam(response.teamId(), response.id());
         Coach receivedCoach = toEntity(response);
-        Coach savedCoach = coachRepository.findByTeamId(response.teamId())
-                .map(existing -> updateExisting(existing, receivedCoach))
-                .orElseGet(() -> saveOrUpdateTransferredCoach(receivedCoach));
+        Coach savedCoach = coachRepository.findById(response.id())
+                .map(existing -> {
+                    existing.updateProfile(receivedCoach);
+                    return existing;
+                })
+                .orElseGet(() -> coachRepository.save(receivedCoach));
 
         return new CoachSyncResult(
                 savedCoach,
@@ -24,32 +29,12 @@ public class CoachPersistenceService {
         );
     }
 
-    private Coach updateExisting(Coach existing, Coach receivedCoach) {
-        if (existing.getId().equals(receivedCoach.getId())) {
-            existing.updateProfile(receivedCoach);
-            return existing;
-        }
-
-        coachRepository.delete(existing);
-        coachRepository.flush();
-        return saveOrUpdateTransferredCoach(receivedCoach);
-    }
-
-    private Coach saveOrUpdateTransferredCoach(Coach receivedCoach) {
-        return coachRepository.findById(receivedCoach.getId())
-                .map(existing -> {
-                    existing.updateProfile(receivedCoach);
-                    return existing;
-                })
-                .orElseGet(() -> coachRepository.save(receivedCoach));
-    }
-
     private Coach toEntity(CoachResponse response) {
         return Coach.create(
                 response.id(),
                 response.teamId(),
                 response.name(),
-                response.photo(),
+                null,
                 response.birthDate(),
                 response.birthPlace(),
                 response.appointmentDate(),
